@@ -292,11 +292,42 @@ Your site will be published at
 
 The workflow runs:
 - on every push to `main`,
-- on a weekday schedule (22:00 UTC, after US market close),
-- and manually via **workflow_dispatch**.
+- on six weekday schedules, covering a pre-open snapshot, a midday refresh,
+  the 3:45 PM Eastern close signals, and two late recovery passes (see the
+  `schedule:` block at the top of the workflow for the exact times),
+- and manually via **workflow_dispatch**, where **mode** picks how much to
+  refresh (`recovery`, `full`, `quotes` or `signals`).
 
 > Scheduled workflows and Pages deploy from the **default branch**, so merge
 > your work into `main` for automatic refreshes to kick in.
+
+### If the site silently stops updating
+
+GitHub **disables scheduled workflows after 60 days with no pushed commits**,
+and this repo is unusually easy to catch out: the refresh builds its JSON
+inside the runner and uploads it straight to Pages without committing
+anything back. So the Action can run several times a day for two months while
+the repository still looks completely idle to GitHub. When the cutoff hits,
+the cron stops firing, no run fails, and no error appears anywhere. The site
+just keeps serving whatever it last published.
+
+Check for it with:
+
+```bash
+gh api repos/<owner>/dashboard-stocks/actions/workflows --jq \
+  '.workflows[] | "\(.state)\t\(.name)"'
+```
+
+A state of `disabled_inactivity` is this exact situation. Re-enable it with:
+
+```bash
+gh api -X PUT \
+  repos/<owner>/dashboard-stocks/actions/workflows/update-and-deploy.yml/enable
+```
+
+Re-enabling restarts the runs but does **not** reset the 60-day clock, so push
+a commit as well or it will switch off again. Any push to `main` also triggers
+a refresh and deploy, which brings the data back immediately.
 
 ---
 
