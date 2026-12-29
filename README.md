@@ -326,8 +326,25 @@ gh api -X PUT \
 ```
 
 Re-enabling restarts the runs but does **not** reset the 60-day clock, so push
-a commit as well or it will switch off again. Any push to `main` also triggers
-a refresh and deploy, which brings the data back immediately.
+a commit as well or it will switch off again.
+
+A push on its own does **not** bring the data back. `REFRESH` is true only for
+`schedule` and for a `workflow_dispatch` with **refresh** ticked, so a push
+republishes from the cached snapshot in `.cache/site-data` without fetching
+anything. GitHub evicts caches untouched for 7 days, so after an outage of any
+length that snapshot is gone, and `publish_data.py` then exits 1 with
+`No valid live stock snapshot` rather than overwrite the live site with sample
+data. That guard is working as intended; the fix is a manual refresh:
+
+```bash
+gh api -X POST \
+  repos/<owner>/dashboard-stocks/actions/workflows/update-and-deploy.yml/dispatches \
+  --input - <<< '{"ref":"main","inputs":{"refresh":"true","mode":"full"}}'
+```
+
+A cold `full` rebuild takes roughly 35 minutes, because every Yahoo call is
+paced by `YAHOO_MIN_INTERVAL` against the `YAHOO_DAILY_OPERATIONS` budget. Once
+it succeeds the snapshot is cached again and ordinary pushes deploy cleanly.
 
 ---
 
